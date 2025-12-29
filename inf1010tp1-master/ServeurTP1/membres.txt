@@ -1,0 +1,12 @@
+﻿Gagnon,Julie,Auxiliaire,,Julie.Gagnon@uqtr.ca,551-991-6124,Physique,False,False,qwerty123
+Leduc,Mathias,Etudiant,LEDM12345678,Mathias.Leduc@uqtr.ca,,Mathematiques,False,False,asdf123
+Brassard,Noémie,Professeur,,Brassard.Noemie@uqtr.ca,819-664-9563,Informatique,False,False,allo123
+Lebeau,Philippe,Etudiant,LEBP12345678,Lebeau.Philippe@uqtr.ca,,Informatique,True,False,qwertyuiop
+Marchand,Annabelle,Professeur,,Marchand.Annabelle@uqtr.ca,581-332-6458,Mathematiques,False,False,asdfghjkl
+Dubois,Maurice,Auxiliaire,,Dubois.Maurice@uqtr.ca,819-664-5544,Physique,True,False,1234567890
+Plamondon,Karine,Etudiant,PLAK12345678,Plamondon.Karine@uqtr.ca,,Mathematique,False,False,123321
+Guimond,Richard,Professeur,,Guimond.Richard@uqtr.ca,418-554-9987,Informatique,False,False.123123
+Roy,Laurie,Auxiliaire,,Roy.Laurie@uqtr.ca,418-477-8873,Physique,False,False,asdfasdf
+Bernier,Julien,Etudiant,BERJ12345678,Bernier.Julien@uqtr.ca,,Informatique,False,False,zxcvbnm
+Admin,Administrateur,Professeur,,Admin.Administrateur@uqtr.ca,819-445-8795,Informatique,False,True,Admin1234
+
