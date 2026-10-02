@@ -1,24 +1,24 @@
-﻿namespace ServeurTP1;
+namespace ServeurTP1;
 
 public class Membre
 {
-    public string Nom { get; set; }
-    public string Prenom { get; set; }
+    public string Nom { get; set; } = "";
+    public string Prenom { get; set; } = "";
     public Categorie Categorie { get; set; }
-    public string Matricule { get; set; }
-    public string Courriel { get; set; }
-    public string Telephone { get; set; }
+    public string Matricule { get; set; } = "";
+    public string Courriel { get; set; } = "";
+    public string Telephone { get; set; } = "";
     public Domaine DomaineActivite  { get; set; }
     public bool ListeRouge { get; set; }
     public bool Admin { get; set; }
-    public string Mdp { get; set; }
+    public string Mdp { get; set; } = "";
 
     public override string ToString()
     {
         return $"{Nom},{Prenom},{Categorie},{Matricule},{Courriel},{Telephone},{DomaineActivite},{ListeRouge}";
     }
 
-    public static Membre FromString(string ligne)
+    public static Membre? FromString(string ligne)
     {
         var infos = ligne.Split(',');
         if (infos.Length != 10) return null;

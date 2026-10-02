@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -7,4 +7,5 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+<ItemGroup><Compile Include="../Protocol.cs" Link="Protocol.cs" /></ItemGroup>
 </Project>

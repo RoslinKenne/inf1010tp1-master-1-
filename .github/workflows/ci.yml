@@ -1,0 +1,15 @@
+name: Vérification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build inf1010tp1-master/ServeurTP1/ServeurTP1.csproj
+      - run: dotnet build inf1010tp1-master/ClientTP1/ClientTP1.csproj
+      - run: python3 tests/test_tls.py

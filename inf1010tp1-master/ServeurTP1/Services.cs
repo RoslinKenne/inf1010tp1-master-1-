@@ -1,116 +1,73 @@
-﻿namespace ServeurTP1;
+namespace ServeurTP1;
+using System.Security.Cryptography;
+using System.Text.Json;
 
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-
-// Classe centralisant la logique métier et la persistance des membres
 public class Services
 {
-    private const string FichierMembres = "membres.txt"; // Fichier de stockage
-    private List<Membre> membres = new List<Membre>();   // Liste en mémoire
-
-    public Services()
+    private readonly object gate = new();
+    private readonly string path;
+    private readonly List<Membre> membres;
+    public Services(string? directory = null)
     {
-        ChargerDepuisFichier(); // Chargement initial
-    }
-
-    //  Charge les membres depuis le fichier texte
-    private void ChargerDepuisFichier()
-    {
-        if (!File.Exists(FichierMembres)) return;
-
-        foreach (var ligne in File.ReadAllLines(FichierMembres))
+        directory ??= Environment.GetEnvironmentVariable("PROJECT_DATA_DIR") ?? Path.Combine(AppContext.BaseDirectory,"data");
+        Directory.CreateDirectory(directory);
+        if(!OperatingSystem.IsWindows())File.SetUnixFileMode(directory,UnixFileMode.UserRead|UnixFileMode.UserWrite|UnixFileMode.UserExecute);
+        path=Path.Combine(directory,"membres.json");
+        membres=File.Exists(path)?JsonSerializer.Deserialize<List<Membre>>(File.ReadAllText(path)) ?? new():new();
+        var legacy=Environment.GetEnvironmentVariable("LEGACY_MEMBERS_FILE");
+        if(!File.Exists(path) && legacy is not null && File.Exists(legacy)) {
+            foreach(var line in File.ReadAllLines(legacy)) {
+                var m=Membre.FromString(line);
+                if(m is null || membres.Any(x=>x.Nom.Equals(m.Nom,StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Fichier de migration invalide ou nom dupliqué");
+                m.Mdp=Hash(m.Mdp);membres.Add(m);
+            }
+            if(membres.Count>0)Save();
+        }
+        if(membres.Count==0)
         {
-            try
-            {
-                var m = Membre.FromString(ligne);
-                if (m != null) membres.Add(m);
-            }
-            catch
-            {
-                // Ignore les lignes corrompues
-            }
+            var password=Environment.GetEnvironmentVariable("ADMIN_PASSWORD");
+            if(password is null || password.Length<12)throw new InvalidOperationException("Au premier lancement, définir ADMIN_PASSWORD (12 caractères minimum).");
+            membres.Add(new Membre {Nom="admin",Prenom="Administrateur",Admin=true,Mdp=Hash(password)});
+            Save();
         }
     }
-
-    //  Sauvegarde tous les membres dans le fichier
-    private void SauvegarderDansFichier()
+    public static string Hash(string password)
     {
-        var lignes = membres.Select(m => m.ToString() + "," + m.Admin + "," + m.Mdp).ToArray();
-        File.WriteAllLines(FichierMembres, lignes);
+        var salt=RandomNumberGenerator.GetBytes(16);
+        var hash=Rfc2898DeriveBytes.Pbkdf2(password,salt,210000,HashAlgorithmName.SHA256,32);
+        return $"pbkdf2$210000${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
     }
-
-    //  Recherche par catégorie
-    public List<Membre> RechercherMembreParCategorie(Categorie cat) =>
-        membres.Where(m => m.Categorie == cat).ToList();
-
-    // Recherche des professeurs par domaine
-    public List<Membre> RechercherProfesseursParDomaine(Domaine domaine) =>
-        membres.Where(m => m.Categorie == Categorie.Professeur && m.DomaineActivite == domaine).ToList();
-
-    // Recherche par nom
-    public Membre RechercherMembreParNom(string nom) =>
-        membres.FirstOrDefault(m => m.Nom.Equals(nom, StringComparison.OrdinalIgnoreCase));
-
-    // Ajout d’un membre
-    public void AjouterMembre(Membre membre)
+    private static bool Verify(string password,string hash)
     {
-        membres.Add(membre);
-        SauvegarderDansFichier();
+        try {
+            var p=hash.Split('$');if(p.Length!=4 || p[0]!="pbkdf2" || p[1]!="210000")return false;
+            var expected=Convert.FromBase64String(p[3]);
+            var actual=Rfc2898DeriveBytes.Pbkdf2(password,Convert.FromBase64String(p[2]),210000,HashAlgorithmName.SHA256,32);
+            return CryptographicOperations.FixedTimeEquals(expected,actual);
+        } catch(FormatException){return false;}
     }
-    public bool ModifierMembre(string nomOriginal, Membre nouveau)
+    private static Membre Copy(Membre m) => new() {Nom=m.Nom,Prenom=m.Prenom,Categorie=m.Categorie,Matricule=m.Matricule,Courriel=m.Courriel,Telephone=m.Telephone,DomaineActivite=m.DomaineActivite,ListeRouge=m.ListeRouge,Admin=m.Admin,Mdp=m.Mdp};
+    private void Save()
     {
-        // Recherche du membre à modifier
-        var membreExistant = RechercherMembreParNom(nomOriginal);
-        if (membreExistant == null)
-            return false; // Aucun membre trouvé
-
-        // Mise à jour des champs
-        membreExistant.Nom = nouveau.Nom;
-        membreExistant.Prenom = nouveau.Prenom;
-        membreExistant.Categorie = nouveau.Categorie;
-        membreExistant.Matricule = nouveau.Matricule;
-        membreExistant.Courriel = nouveau.Courriel;
-        membreExistant.Telephone = nouveau.Telephone;
-        membreExistant.DomaineActivite = nouveau.DomaineActivite;
-        membreExistant.ListeRouge = nouveau.ListeRouge;
-        membreExistant.Admin = nouveau.Admin;
-        membreExistant.Mdp = nouveau.Mdp;
-
-        // Sauvegarde dans le fichier
-        SauvegarderDansFichier();
-        return true;
+        string temporary=path+".tmp";
+        File.WriteAllText(temporary,JsonSerializer.Serialize(membres));
+        if(!OperatingSystem.IsWindows())File.SetUnixFileMode(temporary,UnixFileMode.UserRead|UnixFileMode.UserWrite);
+        File.Move(temporary,path,true);
     }
-
-    // Suppression d’un membre
-    public bool SupprimerMembre(string nom)
+    public Membre? Authentifier(string nom,string password) {lock(gate){var m=membres.FirstOrDefault(m=>m.Nom.Equals(nom,StringComparison.OrdinalIgnoreCase));return m!=null && !m.ListeRouge && Verify(password,m.Mdp)?Copy(m):null;}}
+    public List<Membre> Tous() {lock(gate)return membres.Select(Copy).ToList();}
+    public List<Membre> RechercherMembreParCategorie(Categorie cat) {lock(gate)return membres.Where(m=>m.Categorie==cat).Select(Copy).ToList();}
+    public List<Membre> RechercherProfesseursParDomaine(Domaine d) {lock(gate)return membres.Where(m=>m.Categorie==Categorie.Professeur && m.DomaineActivite==d).Select(Copy).ToList();}
+    public Membre? RechercherMembreParNom(string nom) {lock(gate){var m=membres.FirstOrDefault(m=>m.Nom.Equals(nom,StringComparison.OrdinalIgnoreCase));return m==null?null:Copy(m);}}
+    public void AjouterMembre(Membre m)
     {
-        var m = RechercherMembreParNom(nom);
-        if (m == null) return false;
-        membres.Remove(m);
-        SauvegarderDansFichier();
-        return true;
+        if(string.IsNullOrWhiteSpace(m.Nom)||m.Nom.Length>100 || m.Prenom.Length>100 || m.Mdp.Length<12 || m.Mdp.Length>256 || !Enum.IsDefined(m.Categorie) || !Enum.IsDefined(m.DomaineActivite))throw new ArgumentException("Identité, catégorie, domaine ou mot de passe invalide.");
+        lock(gate){if(membres.Any(x=>x.Nom.Equals(m.Nom,StringComparison.OrdinalIgnoreCase)))throw new ArgumentException("Nom déjà présent.");var copy=Copy(m);copy.Mdp=Hash(m.Mdp);copy.Admin=false;membres.Add(copy);Save();}
     }
-
-    //  Mise sur liste rouge
-    public bool MettreSurLaListeRouge(string nom)
-    {
-        var m = RechercherMembreParNom(nom);
-        if (m == null) return false;
-        m.ListeRouge = true;
-        SauvegarderDansFichier();
-        return true;
-    }
-
-    // Retrait de la liste rouge
-    public bool RetirerDeLaListeRouge(string nom)
-    {
-        var m = RechercherMembreParNom(nom);
-        if (m == null) return false;
-        m.ListeRouge = false;
-        SauvegarderDansFichier();
-        return true;
-    }
+    public bool SupprimerMembre(string nom) {lock(gate){var m=membres.FirstOrDefault(m=>m.Nom.Equals(nom,StringComparison.OrdinalIgnoreCase));if(m==null||m.Admin)return false;membres.Remove(m);Save();return true;}}
+    public bool ModifierMembre(string nom,Membre nouveau) {lock(gate){var m=membres.FirstOrDefault(m=>m.Nom.Equals(nom,StringComparison.OrdinalIgnoreCase));if(m==null)return false;if(nouveau.Prenom.Length>100 || nouveau.Courriel.Length>254)throw new ArgumentException("Champ trop long.");m.Prenom=nouveau.Prenom;m.Courriel=nouveau.Courriel;Save();return true;}}
+    public bool MettreSurLaListeRouge(string nom)=>SetRed(nom,true);
+    public bool RetirerDeLaListeRouge(string nom)=>SetRed(nom,false);
+    private bool SetRed(string nom,bool value){lock(gate){var m=membres.FirstOrDefault(m=>m.Nom.Equals(nom,StringComparison.OrdinalIgnoreCase));if(m==null||m.Admin)return false;m.ListeRouge=value;Save();return true;}}
 }
